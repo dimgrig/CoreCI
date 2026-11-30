@@ -46,7 +46,7 @@ ARG QT6_VERSION=6.8.0
 # Модули: SerialBus / SerialPort / Core5Compat / StateMachine нужны Core напрямую.
 # Svg, qttools, Qml, Quick приходят транзитивно — явно их не заказываем.
 RUN aqt -c /root/.config/aqt-settings.ini install-qt windows desktop ${QT6_VERSION} win64_mingw \
-        -m qtserialbus qtserialport qt5compat qtscxml qtshadertools qtwebsockets qthttpserver \
+        -m qtserialbus qtserialport qt5compat qtscxml qtshadertools qtwebsockets qthttpserver qtmultimedia \
         -O /opt/Qt
 
 # ── Host: Linux gcc_64 — moc/uic/rcc для кросс-сборки ──
@@ -170,6 +170,14 @@ RUN set -eu; \
     check /opt/Qt/${QT6_VERSION}/mingw_64/lib/cmake/Qt6Core5Compat/Qt6Core5CompatConfig.cmake "Qt6Core5CompatConfig.cmake"; \
     check /opt/Qt/${QT6_VERSION}/mingw_64/lib/cmake/Qt6StateMachine/Qt6StateMachineConfig.cmake "Qt6StateMachineConfig.cmake"; \
     check /opt/Qt/${QT6_VERSION}/mingw_64/lib/cmake/Qt6Mqtt/Qt6MqttConfig.cmake "Qt6MqttConfig.cmake"; \
+    check /opt/Qt/${QT6_VERSION}/mingw_64/lib/cmake/Qt6WebSockets/Qt6WebSocketsConfig.cmake "Qt6WebSocketsConfig.cmake"; \
+    check /opt/Qt/${QT6_VERSION}/mingw_64/lib/cmake/Qt6HttpServer/Qt6HttpServerConfig.cmake "Qt6HttpServerConfig.cmake"; \
+    check /opt/Qt/${QT6_VERSION}/mingw_64/lib/cmake/Qt6Multimedia/Qt6MultimediaConfig.cmake "Qt6MultimediaConfig.cmake"; \
+    check /opt/Qt/${QT6_VERSION}/mingw_64/lib/cmake/Qt6MultimediaWidgets/Qt6MultimediaWidgetsConfig.cmake "Qt6MultimediaWidgetsConfig.cmake"; \
+    check /opt/Qt/${QT6_VERSION}/mingw_64/bin/Qt6WebSockets.dll "Qt6WebSockets.dll"; \
+    check /opt/Qt/${QT6_VERSION}/mingw_64/bin/Qt6HttpServer.dll "Qt6HttpServer.dll"; \
+    check /opt/Qt/${QT6_VERSION}/mingw_64/bin/Qt6Multimedia.dll "Qt6Multimedia.dll"; \
+    check /opt/Qt/${QT6_VERSION}/mingw_64/bin/Qt6MultimediaWidgets.dll "Qt6MultimediaWidgets.dll"; \
     # host (Linux) — moc/uic/rcc/lrelease
     check /opt/Qt/${QT6_VERSION}/gcc_64/bin/moc "moc"; \
     check /opt/Qt/${QT6_VERSION}/gcc_64/bin/uic "uic"; \

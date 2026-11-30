@@ -27,7 +27,7 @@ SHELL=/bin/bash
 : "${MINGW_TRIPLET:?}"
 : "${MINGW_PEI:?}"
 : "${MINGW_GCC_SUFFIX:?}"
-: "${CORE_LIBS:?}"
+: "${CORE_LIBS:-}"
 
 DEPLOY_DIR="${DEPLOY_DIR:-/deploy}"
 CORE_SDK="/opt/core/qt${QT_VERSION_MAJOR}/latest"

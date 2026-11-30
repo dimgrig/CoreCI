@@ -19,7 +19,7 @@ set -eu
 : "${APP_NAME_BIN:?deploy-linux.sh: APP_NAME_BIN is required}"
 : "${DIST_NAME:?deploy-linux.sh: DIST_NAME is required}"
 : "${QT_VERSION_MAJOR:?deploy-linux.sh: QT_VERSION_MAJOR is required}"
-: "${CORE_LIBS:?deploy-linux.sh: CORE_LIBS is required}"
+: "${CORE_LIBS:-deploy-linux.sh: CORE_LIBS is optional}"
 
 DEPLOY_DIR="${DEPLOY_DIR:-/deploy}"
 ARCH_TRIPLET="${ARCH_TRIPLET:-x86_64-linux-gnu}"
