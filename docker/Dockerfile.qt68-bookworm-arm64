@@ -199,18 +199,19 @@ RUN set -eux; \
     echo "OK: qtmqtt ${QTMQTT_REF} installed"
 
 # ────────────────────────────────────────────────────────────────────────────
-# СТАДИЯ 2b: qtwebsockets и qthttpserver (ABI-совместимы с 6.8.3)
+# СТАДИЯ 2b: qtwebsockets, qthttpserver и qtmultimedia (ABI-совместимы с 6.8.3)
 # ────────────────────────────────────────────────────────────────────────────
-FROM qt6-builder AS qhttpserver-builder
+FROM qtmqtt-builder AS qhttpserver-builder
 
 ARG QT6_VERSION
 ARG QTHTTP_REF=6.8.3
 
 RUN set -eux; \
     PREFIX="/opt/Qt/${QT6_VERSION}/gcc_arm64"; \
-    for MOD in qtwebsockets qthttpserver; do \
+    for MOD in qtwebsockets qthttpserver qtmultimedia; do \
+        REPO_URL="https://github.com/qt/"$MOD".git"; \
         echo "Building ${MOD} ref=${QTHTTP_REF} against Qt ${QT6_VERSION}"; \
-        git clone --depth 1 --branch "${QTHTTP_REF}" "https://github.com{MOD}.git" "/tmp/${MOD}"; \
+        git clone --depth 1 --branch "${QTHTTP_REF}" "$REPO_URL" "/tmp/${MOD}"; \
         mkdir -p "/tmp/${MOD}-build"; \
         cd "/tmp/${MOD}-build"; \
         "$PREFIX/bin/qt-configure-module" "/tmp/${MOD}" -- \
@@ -222,11 +223,16 @@ RUN set -eux; \
         cd /; \
         rm -rf "/tmp/${MOD}" "/tmp/${MOD}-build"; \
     done; \
-    test -f "$PREFIX/lib/cmake/Qt6WebSockets/Qt6WebSocketsConfig.cmake" \
-        || { echo "FATAL: Qt6WebSocketsConfig.cmake not installed" >&2; exit 1; }; \
-    test -f "$PREFIX/lib/cmake/Qt6HttpServer/Qt6HttpServerConfig.cmake" \
-        || { echo "FATAL: Qt6HttpServerConfig.cmake not installed" >&2; exit 1; }; \
-    echo "OK: qtwebsockets + qthttpserver ${QTHTTP_REF} installed"
+    for CFG in \
+        Qt6WebSockets/Qt6WebSocketsConfig.cmake \
+        Qt6HttpServer/Qt6HttpServerConfig.cmake \
+        Qt6Multimedia/Qt6MultimediaConfig.cmake \
+        Qt6MultimediaWidgets/Qt6MultimediaWidgetsConfig.cmake \
+    ; do \
+        test -f "$PREFIX/lib/cmake/$CFG" \
+            || { echo "FATAL: $CFG not installed" >&2; exit 1; }; \
+    done; \
+    echo "OK: qtwebsockets + qthttpserver + qtmultimedia ${QTHTTP_REF} installed"
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -262,15 +268,16 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         libfontconfig1 libfreetype6 \
         # ── audio / accessibility ──
         libasound2 libpulse0 libatspi2.0-0 libhunspell-1.7-0 \
-        # ── GStreamer runtime ──
+        # ── GStreamer runtime (для Qt6Multimedia) ──
         libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 \
+        gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
         # ── Qt base deps ──
         libcups2 libsqlite3-0 libudev1 libdbus-1-3 \
         zlib1g libssl3 \
         libpcre2-16-0 libpcre2-8-0 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=qtmqtt-builder ${QT6_PREFIX} ${QT6_PREFIX}
+COPY --from=qhttpserver-builder ${QT6_PREFIX} ${QT6_PREFIX}
 
 RUN echo "${QT6_PREFIX}/lib" > /etc/ld.so.conf.d/qt68.conf && ldconfig
 RUN ln -sfn "${QT6_PREFIX}/bin/qmake"    /usr/local/bin/qmake6 && \
@@ -282,13 +289,16 @@ RUN set -eu; \
              ls -la "${QT6_PREFIX}/plugins/platforms/" >&2; exit 1; }; \
     for lib in libQt6Core libQt6Gui libQt6Widgets libQt6Network libQt6Sql \
                libQt6PrintSupport libQt6Svg libQt6SerialPort libQt6SerialBus \
-               libQt6StateMachine libQt6Core5Compat libQt6Mqtt; do \
+               libQt6StateMachine libQt6Core5Compat libQt6Mqtt \
+               libQt6WebSockets libQt6HttpServer \
+               libQt6Multimedia libQt6MultimediaWidgets; do \
         test -f "${QT6_PREFIX}/lib/${lib}.so.6" \
             || { echo "MISSING: ${QT6_PREFIX}/lib/${lib}.so.6" >&2; exit 1; }; \
     done; \
-    # Diagnostic dump перед проверкой — сразу видно ВСЕ missing deps, а не первую
     MISSING=0; \
-    for lib in libQt6Core libQt6Gui libQt6Widgets libQt6Mqtt; do \
+    for lib in libQt6Core libQt6Gui libQt6Widgets libQt6Mqtt \
+               libQt6WebSockets libQt6HttpServer \
+               libQt6Multimedia libQt6MultimediaWidgets; do \
         m="$(ldd "${QT6_PREFIX}/lib/${lib}.so.6" 2>/dev/null | grep 'not found' || true)"; \
         if [ -n "$m" ]; then \
             echo "FATAL: $lib has unresolved deps:" >&2; \
@@ -304,4 +314,4 @@ RUN set -eu; \
         exit 1; \
     fi; \
     qmake6 --version; \
-    echo "OK: qt68-bookworm-arm64:${QT6_VERSION} ready (xcb + qtmqtt6)"
+    echo "OK: qt68-bookworm-arm64:${QT6_VERSION} ready (xcb + qtmqtt6 + qthttpserver + qtmultimedia)"

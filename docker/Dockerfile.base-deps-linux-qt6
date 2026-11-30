@@ -71,6 +71,8 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         libxcb-cursor-dev \
         # ── QML runtime (для core-widgets-lib / QtQuick) ──
         qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts \
+        # ── Qt6 Multimedia / Audio deps ──
+        libpulse-dev libasound2-dev \
         # ── общее ──
         libxerces-c-dev \
         wget git ca-certificates curl p7zip-full \
@@ -99,7 +101,7 @@ EOF
 # qtbase + qtdeclarative + qtsvg + qttools приходят по умолчанию.
 # Доп. модули — только через -m (--modules), как в win64-qt6.
 RUN aqt -c /root/.config/aqt-settings.ini install-qt linux desktop ${QT6_VERSION} linux_gcc_64 \
-        -m qtserialbus qtserialport qt5compat qtscxml qtshadertools qtwebsockets qthttpserver \
+        -m qtserialbus qtserialport qt5compat qtscxml qtshadertools qtwebsockets qthttpserver qtmultimedia \
         -O /opt/Qt
         
 # ── qtmqtt6 (нет в архивах Qt) — собираем из исходников в prefix ──
@@ -153,6 +155,10 @@ RUN set -eu; \
     check $QT/lib/cmake/Qt6Sql/Qt6SqlConfig.cmake "Qt6SqlConfig.cmake"; \
     check $QT/lib/cmake/Qt6Network/Qt6NetworkConfig.cmake "Qt6NetworkConfig.cmake"; \
     check $QT/lib/cmake/Qt6ShaderTools/Qt6ShaderToolsConfig.cmake "Qt6ShaderToolsConfig.cmake"; \
+    check $QT/lib/cmake/Qt6WebSockets/Qt6WebSocketsConfig.cmake "Qt6WebSocketsConfig.cmake"; \
+    check $QT/lib/cmake/Qt6HttpServer/Qt6HttpServerConfig.cmake "Qt6HttpServerConfig.cmake"; \
+    check $QT/lib/cmake/Qt6Multimedia/Qt6MultimediaConfig.cmake "Qt6MultimediaConfig.cmake"; \
+    check $QT/lib/cmake/Qt6MultimediaWidgets/Qt6MultimediaWidgetsConfig.cmake "Qt6MultimediaWidgetsConfig.cmake"; \
     check $QT/lib/libQt6Mqtt.so.6 "libQt6Mqtt*"; \
     check /usr/lib/x86_64-linux-gnu/cmake/Qt5/Qt5Config.cmake "Qt5Config.cmake"; \
     check /usr/include/cups/cups.h; \

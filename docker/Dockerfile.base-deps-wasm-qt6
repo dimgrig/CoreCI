@@ -85,7 +85,7 @@ RUN /bin/bash -c 'set -e; \
     rm -rf /tmp/qtscxml; \
     ls -la "$QP/lib/libQt6StateMachine.a"'
 
-# ── qtwebsockets и qthttpserver для Wasm ──
+# ── 4. qtwebsockets и qthttpserver для Wasm ──
 RUN /bin/bash -c 'set -e; \
     [ -f /opt/emsdk/emsdk_env.sh ] && cd /opt/emsdk && source ./emsdk_env.sh; \
     QP="/opt/Qt/6.8.1/wasm_singlethread"; \
@@ -101,6 +101,32 @@ RUN /bin/bash -c 'set -e; \
         rm -rf "/tmp/${MOD}"; \
     done; \
     ls -la "$QP/lib/libQt6WebSockets.a" "$QP/lib/libQt6HttpServer.a"'
+
+# ── 5. Сборка qtshadertools (host + Wasm) для qtmultimedia ──
+RUN /bin/bash -c 'set -e; \
+    [ -f /opt/emsdk/emsdk_env.sh ] && cd /opt/emsdk && source ./emsdk_env.sh; \
+    HOST_QP="/opt/Qt/6.8.1/gcc_64"; \
+    WASM_QP="/opt/Qt/6.8.1/wasm_singlethread"; \
+    git clone --branch 6.8.1 --depth 1 https://github.com/qt/qtshadertools /tmp/qtshadertools; \
+    if [ ! -f "$HOST_QP/lib/cmake/Qt6ShaderToolsTools/Qt6ShaderToolsToolsConfig.cmake" ]; then \
+        cmake -S /tmp/qtshadertools -B /tmp/qtshadertools/build-host -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$HOST_QP" \
+            -DCMAKE_INSTALL_PREFIX="$HOST_QP" \
+            -DQT_BUILD_TESTS=OFF -DQT_BUILD_EXAMPLES=OFF; \
+        cmake --build /tmp/qtshadertools/build-host -j"$(nproc)"; \
+        cmake --install /tmp/qtshadertools/build-host; \
+    fi; \
+    : > /tmp/qtshadertools/tools/CMakeLists.txt; \
+    "$WASM_QP/bin/qt-cmake" -S /tmp/qtshadertools -B /tmp/qtshadertools/build-wasm -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DQT_HOST_PATH="$HOST_QP" \
+        -DCMAKE_INSTALL_PREFIX="$WASM_QP" \
+        -DQT_BUILD_TESTS=OFF -DQT_BUILD_EXAMPLES=OFF; \
+    cmake --build /tmp/qtshadertools/build-wasm -j"$(nproc)"; \
+    cmake --install /tmp/qtshadertools/build-wasm; \
+    rm -rf /tmp/qtshadertools; \
+    ls -la "$WASM_QP/lib/libQt6ShaderTools.a"'
 
 
 ENV LANG=C.UTF-8 LC_ALL=C.UTF-8

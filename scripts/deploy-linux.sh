@@ -19,7 +19,7 @@ set -eu
 : "${APP_NAME_BIN:?deploy-linux.sh: APP_NAME_BIN is required}"
 : "${DIST_NAME:?deploy-linux.sh: DIST_NAME is required}"
 : "${QT_VERSION_MAJOR:?deploy-linux.sh: QT_VERSION_MAJOR is required}"
-: "${CORE_LIBS:?deploy-linux.sh: CORE_LIBS is required}"
+: "${CORE_LIBS:-}"
 
 DEPLOY_DIR="${DEPLOY_DIR:-/deploy}"
 ARCH_TRIPLET="${ARCH_TRIPLET:-x86_64-linux-gnu}"
@@ -170,6 +170,10 @@ if [ ! -f "${DIST}/bin/${APP_NAME_BIN}" ] && [ ! -f "${DIST}/${APP_NAME_BIN}" ];
 fi
 if [ ! -f "${DIST}/plugins/platforms/libqxcb.so" ]; then
     echo "deploy-linux: FATAL: libqxcb.so missing" >&2; _err=1
+fi
+# Проверка Core libs только если CORE_LIBS не пустой
+if [ -n "${CORE_LIBS}" ]; then
+    test -f "${DIST}/lib/libcore-lib.so" || { echo "deploy-linux: FATAL: libcore-lib.so missing" >&2; _err=1; }
 fi
 if [ "${QT_VERSION_MAJOR}" = "6" ]; then
     for icu in libicui18n libicuuc libicudata; do

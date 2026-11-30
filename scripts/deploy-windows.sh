@@ -27,7 +27,7 @@ SHELL=/bin/bash
 : "${MINGW_TRIPLET:?}"
 : "${MINGW_PEI:?}"
 : "${MINGW_GCC_SUFFIX:?}"
-: "${CORE_LIBS:?}"
+: "${CORE_LIBS:-}"
 
 DEPLOY_DIR="${DEPLOY_DIR:-/deploy}"
 CORE_SDK="/opt/core/qt${QT_VERSION_MAJOR}/latest"
@@ -177,7 +177,10 @@ fi
 # Sanity
 _err=0
 test -f "${DIST}/${APP_NAME_BIN}.exe" || { echo "deploy-windows: FATAL: ${APP_NAME_BIN}.exe missing" >&2; _err=1; }
-test -f "${DIST}/libcore-lib.dll"      || { echo "deploy-windows: FATAL: libcore-lib.dll missing" >&2; _err=1; }
+# Проверка Core libs только если CORE_LIBS не пустой
+if [ -n "${CORE_LIBS}" ]; then
+    test -f "${DIST}/libcore-lib.dll" || { echo "deploy-windows: FATAL: libcore-lib.dll missing" >&2; _err=1; }
+fi
 test -f "${DIST}/platforms/qwindows.dll" || { echo "deploy-windows: FATAL: platforms/qwindows.dll missing" >&2; _err=1; }
 test -f "${DIST}/libwinpthread-1.dll"  || { echo "deploy-windows: FATAL: libwinpthread-1.dll missing" >&2; _err=1; }
 [ "$_err" = "0" ] || exit 1
