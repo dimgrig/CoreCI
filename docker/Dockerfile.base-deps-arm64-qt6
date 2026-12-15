@@ -81,6 +81,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         libqt5serialbus5-dev \
         # ── Qt6 build deps (то, что в headers Qt6 нужно потребителям) ──
         libcups2-dev libssl-dev libsqlite3-dev libudev-dev \
+        libgl1-mesa-dev libegl1-mesa-dev \
         libfontconfig1-dev libfreetype-dev libpng-dev libjpeg62-turbo-dev \
         libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev \
         libxcb1-dev libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev \
@@ -116,6 +117,8 @@ RUN set -eu; \
     check $QT/lib/cmake/Qt6Sql/Qt6SqlConfig.cmake; \
     check $QT/lib/cmake/Qt6Network/Qt6NetworkConfig.cmake; \
     check $QT/lib/cmake/Qt6Mqtt/Qt6MqttConfig.cmake; \
+    check $QT/lib/cmake/Qt6HttpServer/Qt6HttpServerConfig.cmake; \
+    check $QT/lib/cmake/Qt6WebSockets/Qt6WebSocketsConfig.cmake; \
     check $QT/lib/libQt6Mqtt.so.6 "libQt6Mqtt*"; \
     check /usr/lib/aarch64-linux-gnu/cmake/Qt5/Qt5Config.cmake "Qt5Config.cmake"; \
     check /usr/include/cups/cups.h; \
