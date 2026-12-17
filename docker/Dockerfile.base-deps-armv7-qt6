@@ -1,0 +1,99 @@
+# syntax=docker/dockerfile:1
+ARG QT6_VERSION=6.8.5
+ARG QT68_IMAGE=ghcr.io/dimgrig/qt68-bullseye-armv7:${QT6_VERSION}
+
+FROM ${QT68_IMAGE}
+
+# ────────────────────────────────────────────────────────────────────────────
+# СТАДИЯ 1: CQtDeployer (bullseye armhf, Qt5)
+# ────────────────────────────────────────────────────────────────────────────
+FROM debian:bullseye-slim AS cqtdeployer-builder
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8
+
+RUN echo "deb http://debian.org bullseye main contrib non-free" > /etc/apt/sources.list && \
+    echo "deb http://debian.org bullseye-security main contrib non-free" >> /etc/apt/sources.list && \
+    echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99no-check-valid-until && \
+    echo 'Acquire::Check-Date "false";' > /etc/apt/apt.conf.d/99no-check-date && \
+    echo 'Acquire::Retries "3";' > /etc/apt/apt.conf.d/99retries && \
+    apt update && \
+    apt install -y --no-install-recommends \
+        build-essential \
+        qt5-qmake qtbase5-dev qtbase5-private-dev \
+        qtdeclarative5-dev libqt5quick5 libqt5quickwidgets5 \
+        qml-module-qtquick2 qml-module-qtquick-controls2 qml-module-qtquick-layouts \
+        qttools5-dev-tools qtquickcontrols2-5-dev \
+        qtwebengine5-dev libqt5webenginewidgets5 \
+        libqt5serialbus5-dev libqt5serialport5-dev \
+        wget git ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN git clone --branch v1.5 https://github.com /tmp/cqtdeployer && \
+    cd /tmp/cqtdeployer && \
+    git submodule update --init --recursive && \
+    qmake && make -j"$(nproc)" && make install && \
+    cp "$(find /tmp/cqtdeployer -name cqtdeployer -type f | head -1)" /usr/local/bin/cqtdeployer && \
+    find /tmp/cqtdeployer -name "*.so*" -type f -exec cp -d {} /usr/local/lib/ \; && \
+    rm -rf /tmp/cqtdeployer && ldconfig
+
+# ────────────────────────────────────────────────────────────────────────────
+# СТАДИЯ 2: финальный образ = qt68-bullseye-armv7 + dev-пакеты + CQtDeployer
+# ────────────────────────────────────────────────────────────────────────────
+FROM ${QT68_IMAGE}
+
+ARG QT6_VERSION=6.8.5
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8
+ENV QT6_INSTALL_PREFIX=/opt/Qt/${QT6_VERSION}/gcc_armv7
+ENV CUPS_INCLUDE_DIR=/usr/include \
+    CUPS_LIBRARIES=/usr/lib/arm-linux-gnueabihf/libcups.so
+
+RUN echo "deb http://debian.org bullseye main contrib non-free" > /etc/apt/sources.list && \
+    echo "deb http://debian.org bullseye-security main contrib non-free" >> /etc/apt/sources.list && \
+    echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99no-check-valid-until && \
+    echo 'Acquire::Check-Date "false";' > /etc/apt/apt.conf.d/99no-check-date && \
+    echo 'Acquire::Retries "3";' > /etc/apt/apt.conf.d/99retries && \
+    apt update && \
+    apt install -y --no-install-recommends \
+        build-essential ninja-build pkg-config \
+        python3 python3-pip \
+        wget git ca-certificates curl p7zip-full binutils \
+        # ── Qt5 (dev для CQtDeployer + Qt5-legacy) ──
+        qt5-qmake qtbase5-dev qtbase5-private-dev \
+        qtdeclarative5-dev libqt5quick5 libqt5quickwidgets5 \
+        qml-module-qtquick2 qml-module-qtquick-controls2 qml-module-qtquick-layouts \
+        qttools5-dev-tools qtquickcontrols2-5-dev \
+        libqt5webenginewidgets5 libqt5webenginecore5 \
+        libqt5serialport5-dev libqt5sql5-sqlite \
+        libqt5svg5-dev libqt5x11extras5-dev libqt5opengl5-dev \
+        libqt5serialbus5-dev \
+        # ── Qt6 build deps ──
+        libcups2-dev libssl-dev libsqlite3-dev libudev-dev \
+        libgl1-mesa-dev libegl1-mesa-dev \
+        libfontconfig1-dev libfreetype6-dev libpng-dev libjpeg62-turbo-dev \
+        libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev \
+        libxcb1-dev libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev \
+        libxcb-render-util0-dev libxcb-shape0-dev libxcb-xinerama0-dev \
+        libxcb-randr0-dev libxcb-sync-dev libxcb-xfixes0-dev libxcb-xkb-dev \
+        libxerces-c-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Свежий CMake >= 3.25 для сборки Core и saks на Qt 6.8
+RUN pip3 install --no-cache-dir "cmake>=3.25,<3.31" && cmake --version
+
+COPY --from=cqtdeployer-builder /usr/local/bin/cqtdeployer /usr/local/bin/cqtdeployer
+COPY --from=cqtdeployer-builder /usr/local/lib/lib* /usr/local/lib/
+RUN ldconfig
+
+RUN set -eu; \
+    QT=${QT6_INSTALL_PREFIX}; \
+    test -f "$QT/lib/cmake/Qt6/Qt6Config.cmake"; \
+    test -f "$QT/lib/cmake/Qt6HttpServer/Qt6HttpServerConfig.cmake"; \
+    test -f "$QT/lib/cmake/Qt6WebSockets/Qt6WebSocketsConfig.cmake"; \
+    test -f "$QT/lib/libQt6Mqtt.so.6"; \
+    test -x /usr/local/bin/cqtdeployer; \
+    echo "OK: base-deps-armv7-qt6 (bullseye armhf + Qt ${QT6_VERSION} + CQtDeployer)"

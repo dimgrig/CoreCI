@@ -34,7 +34,13 @@ cp -r "$DIST"/* "$PKG_DIR/opt/${APP_NAME_EN}/"
     cp "${DEPLOY_DIR}/${ICON_NAME}.png" "$PKG_DIR/opt/${APP_NAME_EN}/"
 
 case "${QT_VERSION_MAJOR}" in
-    6) BASE_DEPENDS="libc6 (>= 2.36), libstdc++6, libharfbuzz0b, libfontconfig1, libfreetype6, libglib2.0-0, libgraphite2-3, libzstd1, libpcre2-16-0, libssl3, libxcb1, libx11-6, libxcb-cursor0, libxkbcommon0, libxkbcommon-x11-0, libgl1" ;;
+    6)
+        if [ "${DEB_ARCH}" = "armhf" ]; then
+            BASE_DEPENDS="libc6 (>= 2.31), libstdc++6, libharfbuzz0b, libfontconfig1, libfreetype6, libglib2.0-0, libgraphite2-3, libzstd1, libpcre2-16-0, libssl1.1, libxcb1, libx11-6, libxkbcommon0, libxkbcommon-x11-0, libgl1"
+        else
+            BASE_DEPENDS="libc6 (>= 2.36), libstdc++6, libharfbuzz0b, libfontconfig1, libfreetype6, libglib2.0-0, libgraphite2-3, libzstd1, libpcre2-16-0, libssl3, libxcb1, libx11-6, libxcb-cursor0, libxkbcommon0, libxkbcommon-x11-0, libgl1"
+        fi
+        ;;
     *) BASE_DEPENDS="libc6, libstdc++6" ;;
 esac
 DEPENDS="${BASE_DEPENDS}${EXTRA_DEPENDS:+, ${EXTRA_DEPENDS}}"
