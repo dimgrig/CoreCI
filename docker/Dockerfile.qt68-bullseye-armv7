@@ -120,11 +120,10 @@ RUN set -eux; \
         -qt-zlib -qt-libpng -qt-libjpeg \
         -system-freetype -fontconfig \
         -openssl-runtime \
-        -opengl desktop \
-        -xcb \
+        -opengl es2 \
         -bundled-xcb-xinput \
         -dbus-runtime \
-        -no-pch; \
+        -no-pch || { cat /tmp/qt-build/CMakeFiles/CMakeConfigureLog.yaml 2>/dev/null | tail -n 80 >&2; exit 1; }; \
     cmake --build . -j"$(nproc)"; \
     cmake --install .; \
     cp /tmp/qt-build/config.summary "$PREFIX/config.summary" 2>/dev/null || true; \
