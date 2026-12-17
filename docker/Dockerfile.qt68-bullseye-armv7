@@ -116,7 +116,7 @@ RUN set -eux; \
         -skip qtsensors \
         -skip qtdoc \
         -skip qtlanguageserver \
-        -submodules qtbase,qtsvg,qtserialbus,qtserialport,qt5compat,qtscxml,qttools \
+        -submodules qtbase,qtsvg,qtserialbus,qtserialport,qtscxml,qttools \
         -qt-zlib -qt-libpng -qt-libjpeg \
         -system-freetype -fontconfig \
         -openssl-runtime \
@@ -135,7 +135,7 @@ RUN set -eu; \
     PREFIX=/opt/Qt/${QT6_VERSION}/gcc_armv7; \
     for lib in libQt6Core libQt6Gui libQt6Widgets libQt6Network libQt6Sql \
                libQt6PrintSupport libQt6Svg libQt6SerialPort libQt6SerialBus \
-               libQt6StateMachine libQt6Core5Compat; do \
+               libQt6StateMachine; do \
         test -f "$PREFIX/lib/${lib}.so.6" \
             || { echo "MISSING: $PREFIX/lib/${lib}.so.6" >&2; exit 1; }; \
     done; \
@@ -154,6 +154,30 @@ RUN set -eu; \
         exit 1; \
     fi; \
     "$PREFIX/bin/qmake" --version
+
+# ────────────────────────────────────────────────────────────────────────────
+# СТАДИЯ 1b: qt5compat (отдельная быстрая стадия поверх закэшированного qtbase)
+# ────────────────────────────────────────────────────────────────────────────
+FROM qt6-builder AS qt5compat-builder
+
+ARG QT6_VERSION
+ARG QT5COMPAT_REF=6.8.3
+
+RUN set -eux; \
+    PREFIX=/opt/Qt/${QT6_VERSION}/gcc_armv7; \
+    git clone --depth 1 --branch "$QT5COMPAT_REF" https://github.com /tmp/qt5compat; \
+    mkdir -p /tmp/qt5compat-build; \
+    cd /tmp/qt5compat-build; \
+    "$PREFIX/bin/qt-configure-module" /tmp/qt5compat -- \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DQT_BUILD_TESTS=OFF \
+        -DQT_BUILD_EXAMPLES=OFF; \
+    cmake --build . -j"$(nproc)"; \
+    cmake --install .; \
+    cd /; \
+    rm -rf /tmp/qt5compat /tmp/qt5compat-build; \
+    test -f "$PREFIX/lib/cmake/Qt6Core5Compat/Qt6Core5CompatConfig.cmake"
+
 
 # ────────────────────────────────────────────────────────────────────────────
 # СТАДИЯ 2: qtmqtt (ABI-совместим с 6.8.3)
