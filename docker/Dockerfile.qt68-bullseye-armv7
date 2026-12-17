@@ -101,14 +101,7 @@ ARG QT6_VERSION
 RUN set -eux; \
     PREFIX=/opt/Qt/${QT6_VERSION}/gcc_armv7; \
     git clone --depth 1 --branch "v${QT6_VERSION}" https://github.com /tmp/qt5compat; \
-    python3 -c '
-p = "/tmp/qt5compat/src/core5/text/qregexp.cpp"
-txt = open(p, encoding="utf-8").read()
-old = "struct QRegExpCharClass\n{"
-new = "struct QRegExpCharClass\n{\n    QRegExpCharClass() = default;\n    QRegExpCharClass(const QRegExpCharClass &) = default;\n    QRegExpCharClass &operator=(const QRegExpCharClass &) = default;"
-if old in txt:
-    open(p, "w", encoding="utf-8").write(txt.replace(old, new, 1))
-' && \
+    python3 -c 'p="/tmp/qt5compat/src/core5/text/qregexp.cpp"; txt=open(p,encoding="utf-8").read(); old="struct QRegExpCharClass\n{"; new="struct QRegExpCharClass\n{\n    QRegExpCharClass()=default;\n    QRegExpCharClass(const QRegExpCharClass&)=default;\n    QRegExpCharClass& operator=(const QRegExpCharClass&)=default;"; open(p,"w",encoding="utf-8").write(txt.replace(old,new,1))'; \
     mkdir -p /tmp/qt5compat-build; \
     cd /tmp/qt5compat-build; \
     "$PREFIX/bin/qt-configure-module" /tmp/qt5compat -- \
