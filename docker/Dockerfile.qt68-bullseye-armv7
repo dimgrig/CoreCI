@@ -216,8 +216,8 @@ ENV DEBIAN_FRONTEND=noninteractive
 ENV QT6_PREFIX=/opt/Qt/${QT6_VERSION}/gcc_armv7
 ENV PATH=${QT6_PREFIX}/bin:$PATH
 
-RUN echo "deb http://debian.org bullseye main contrib non-free" > /etc/apt/sources.list && \
-    echo "deb http://debian.org bullseye-security main contrib non-free" >> /etc/apt/sources.list && \
+RUN echo "deb http://archive.debian.org/debian bullseye main contrib non-free" > /etc/apt/sources.list && \
+    echo "deb http://archive.debian.org/debian-security bullseye-security main contrib non-free" >> /etc/apt/sources.list && \
     echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99no-check-valid-until && \
     echo 'Acquire::Check-Date "false";' > /etc/apt/apt.conf.d/99no-check-date && \
     echo 'Acquire::Retries "3";' > /etc/apt/apt.conf.d/99retries && \
