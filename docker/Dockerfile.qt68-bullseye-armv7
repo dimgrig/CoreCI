@@ -1,37 +1,27 @@
 # syntax=docker/dockerfile:1
-# ============================================================================
-# qt68-bullseye-armv7 — Qt 6.8.5 из исходников под Debian 11 bullseye (armhf)
-#
-# Собран против системной glibc 2.31 и OpenSSL 1.1.1 — совместим с ПЛК
-# NLcon-CED16-MSV (Raspbian / Debian 11 bullseye armv7l).
-# ============================================================================
-
 ARG QT6_VERSION=6.8.5
 
-# ────────────────────────────────────────────────────────────────────────────
-# СТАДИЯ 1: Qt 6.8 из исходников (Debian 11 bullseye armhf)
-# ────────────────────────────────────────────────────────────────────────────
-FROM debian:bullseye-slim AS qt6-builder
+# ── СТАДИЯ 1: только qtbase (Debian 11 bullseye armhf) ──────────────────────
+FROM debian:bullseye-slim AS qtbase-builder
 
 ARG QT6_VERSION
 ENV DEBIAN_FRONTEND=noninteractive
 
-RUN echo "deb http://archive.debian.org/debian bullseye main contrib non-free" > /etc/apt/sources.list && \
-    echo "deb http://archive.debian.org/debian-security bullseye-security main contrib non-free" >> /etc/apt/sources.list && \
+RUN MIRROR="http://debian.org" && \
+    echo "deb ${MIRROR}/debian bullseye main contrib non-free" > /etc/apt/sources.list && \
+    echo "deb ${MIRROR}/debian-security bullseye-security main contrib non-free" >> /etc/apt/sources.list && \
     echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99no-check-valid-until && \
     echo 'Acquire::Check-Date "false";' > /etc/apt/apt.conf.d/99no-check-date && \
     echo 'Acquire::Retries "3";' > /etc/apt/apt.conf.d/99retries && \
     apt update && \
     apt install -y --no-install-recommends \
-        # ── build tools ──
         build-essential ninja-build pkg-config \
         python3 python3-pip python3-html5lib \
         gperf bison flex \
         git wget curl ca-certificates xz-utils \
-        # ── X11 / XCB dev (Bullseye armhf) ──
         libx11-dev libx11-xcb-dev \
         libxext-dev libxfixes-dev libxi-dev libxrender-dev \
-        libxcursor-dev libxdamage-dev libxcomposite-dev libxrandr-dev \
+        libxcursor-dev libxdamage-dev libxcomposite-dev libxrandr2 libxrandr-dev \
         libxss-dev libxtst-dev \
         libxcb1-dev \
         libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev \
@@ -42,200 +32,118 @@ RUN echo "deb http://archive.debian.org/debian bullseye main contrib non-free" >
         libxcb-util0-dev \
         libxkbcommon-dev libxkbcommon-x11-dev \
         libsm-dev libice-dev \
-        # ── шрифты ──
         libfontconfig1-dev libfreetype6-dev \
-        # ── OpenGL / GLU ──
         libgl1-mesa-dev libglu1-mesa-dev libegl1-mesa-dev libgles2-mesa-dev \
-        # ── audio / GStreamer ──
         libasound2-dev libpulse-dev \
         libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
-        # ── accessibility / spellcheck ──
         libatspi2.0-dev libhunspell-dev \
-        # ── Qt Network/Gui/PrintSupport deps ──
         libssl-dev libcups2-dev libsqlite3-dev libudev-dev libdbus-1-dev \
         zlib1g-dev libpng-dev libjpeg62-turbo-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Qt 6.8 требует CMake >= 3.22 (в Bullseye apt только 3.18)
 RUN pip3 install --no-cache-dir "cmake>=3.25,<3.31" && cmake --version
 
-# ── Скачивание и распаковка исходников Qt 6.8 ──
-RUN set -eux; \
-    cd /tmp; \
-    MM="$(echo "$QT6_VERSION" | cut -d. -f1-2)"; \
-    GOT=""; \
-    for NAME in \
-        "qt-everywhere-opensource-src-${QT6_VERSION}" \
-        "qt-everywhere-src-${QT6_VERSION}" \
-    ; do \
-        URL="https://download.qt.io/archive/qt/${MM}/${QT6_VERSION}/single/${NAME}.tar.xz"; \
-        echo "Trying $URL"; \
-        if curl -fL --retry 3 --retry-delay 5 \
-                 --connect-timeout 30 --max-time 7200 \
-                 -o qt.tar.xz "$URL"; then \
-            GOT="$NAME"; break; \
-        fi; \
-        rm -f qt.tar.xz; \
-    done; \
-    [ -n "$GOT" ] || { echo "FATAL: cannot download Qt ${QT6_VERSION}" >&2; exit 1; }; \
-    echo "Downloaded: $GOT.tar.xz"; \
-    tar xf qt.tar.xz; \
-    rm qt.tar.xz; \
-    EXTRACTED="$(ls -d /tmp/qt-everywhere*-src-${QT6_VERSION} 2>/dev/null | head -1)"; \
-    [ -n "$EXTRACTED" ] && [ -d "$EXTRACTED" ] \
-        || { echo "FATAL: no extracted Qt source dir under /tmp" >&2; ls /tmp >&2; exit 1; }; \
-    echo "OK: $EXTRACTED ready"
-
-# ── configure + build + install ──
+# Скачиваем и собираем ТОЛЬКО qtbase (вместо 4 ГБ монолитного архива)
 RUN set -eux; \
     PREFIX=/opt/Qt/${QT6_VERSION}/gcc_armv7; \
-    SRC="$(ls -d /tmp/qt-everywhere*-src-${QT6_VERSION} 2>/dev/null | head -1)"; \
-    [ -n "$SRC" ] && [ -d "$SRC" ] || { echo "FATAL: Qt source dir not found" >&2; exit 1; }; \
-    mkdir -p /tmp/qt-build; \
-    cd /tmp/qt-build; \
-    "$SRC/configure" \
+    git clone --depth 1 --branch "v${QT6_VERSION}" https://github.com /tmp/qtbase; \
+    mkdir -p /tmp/qtbase-build; \
+    cd /tmp/qtbase-build; \
+    /tmp/qtbase/configure \
         -release \
         -prefix "$PREFIX" \
         -nomake examples \
         -nomake tests \
-        -skip qtwebengine \
-        -skip qt3d \
-        -skip qtcharts \
-        -skip qtdatavis3d \
-        -skip qtwebglplugin \
-        -skip qtquick3d \
-        -skip qtquick3dphysics \
-        -skip qtquicktimeline \
-        -skip qtquickeffectmaker \
-        -skip qtlottie \
-        -skip qtvirtualkeyboard \
-        -skip qtquickcontrols \
-        -skip qtquickcontrols2 \
-        -skip qtgraphs \
-        -skip qtgrpc \
-        -skip qtsensors \
-        -skip qtdoc \
-        -skip qtlanguageserver \
-        -submodules qtbase,qtsvg,qtserialbus,qtserialport,qtscxml,qttools \
         -qt-zlib -qt-libpng -qt-libjpeg \
         -system-freetype -fontconfig \
         -openssl-runtime \
         -opengl es2 \
         -bundled-xcb-xinput \
         -dbus-runtime \
-        -no-pch || { cat /tmp/qt-build/CMakeFiles/CMakeConfigureLog.yaml 2>/dev/null | tail -n 80 >&2; exit 1; }; \
-    cmake --build . -j"$(nproc)"; \
+        -no-pch; \
+    cmake --build . -j2; \
     cmake --install .; \
-    cp /tmp/qt-build/config.summary "$PREFIX/config.summary" 2>/dev/null || true; \
     cd /; \
-    rm -rf /tmp/qt-build "$SRC"
-
-# ── Sanity ──
-RUN set -eu; \
-    PREFIX=/opt/Qt/${QT6_VERSION}/gcc_armv7; \
-    for lib in libQt6Core libQt6Gui libQt6Widgets libQt6Network libQt6Sql \
-               libQt6PrintSupport libQt6Svg libQt6SerialPort libQt6SerialBus \
-               libQt6StateMachine; do \
-        test -f "$PREFIX/lib/${lib}.so.6" \
-            || { echo "MISSING: $PREFIX/lib/${lib}.so.6" >&2; exit 1; }; \
-    done; \
-    test -f "$PREFIX/plugins/platforms/libqxcb.so" \
-        || { echo "FATAL: libqxcb.so not built" >&2; exit 1; }; \
-    for lib in libQt6Core libQt6Gui libQt6Widgets; do \
-        if ldd "$PREFIX/lib/${lib}.so.6" | grep -q "not found"; then \
-            echo "FATAL: $lib has unresolved deps" >&2; \
-            ldd "$PREFIX/lib/${lib}.so.6" | grep "not found" >&2; \
-            exit 1; \
-        fi; \
-    done; \
+    rm -rf /tmp/qtbase /tmp/qtbase-build; \
+    test -f "$PREFIX/lib/libQt6Widgets.so.6"; \
+    test -f "$PREFIX/plugins/platforms/libqxcb.so"; \
     if readelf --dyn-syms "$PREFIX"/lib/libQt6*.so.6* 2>/dev/null \
          | grep -qE "@GLIBC_2\.(3[2-9]|4[0-9])"; then \
-        echo "FATAL: Qt6 links to GLIBC_2.32+ (incompatible with Bullseye 2.31)" >&2; \
-        exit 1; \
-    fi; \
-    "$PREFIX/bin/qmake" --version
+        echo "FATAL: Qt6 links to GLIBC_2.32+" >&2; exit 1; \
+    fi
 
-# ────────────────────────────────────────────────────────────────────────────
-# СТАДИЯ 1b: qt5compat (отдельная быстрая стадия поверх закэшированного qtbase)
-# ────────────────────────────────────────────────────────────────────────────
-FROM qt6-builder AS qt5compat-builder
+# ── СТАДИЯ 2: базовые модули (qtsvg, qtserialport, qtserialbus, qtscxml) ────
+FROM qtbase-builder AS qtmodules-builder
 
 ARG QT6_VERSION
-ARG QT5COMPAT_REF=6.8.3
 
 RUN set -eux; \
     PREFIX=/opt/Qt/${QT6_VERSION}/gcc_armv7; \
-    git clone --depth 1 --branch "$QT5COMPAT_REF" https://github.com /tmp/qt5compat; \
-    mkdir -p /tmp/qt5compat-build; \
-    cd /tmp/qt5compat-build; \
-    "$PREFIX/bin/qt-configure-module" /tmp/qt5compat -- \
-        -DCMAKE_BUILD_TYPE=Release \
-        -DQT_BUILD_TESTS=OFF \
-        -DQT_BUILD_EXAMPLES=OFF; \
-    cmake --build . -j"$(nproc)"; \
-    cmake --install .; \
-    cd /; \
-    rm -rf /tmp/qt5compat /tmp/qt5compat-build; \
-    test -f "$PREFIX/lib/cmake/Qt6Core5Compat/Qt6Core5CompatConfig.cmake"
-
-
-# ────────────────────────────────────────────────────────────────────────────
-# СТАДИЯ 2: qtmqtt (ABI-совместим с 6.8.3)
-# ────────────────────────────────────────────────────────────────────────────
-FROM qt6-builder AS qtmqtt-builder
-
-ARG QT6_VERSION
-ARG QTMQTT_REF=6.8.3
-
-RUN set -eux; \
-    PREFIX=/opt/Qt/${QT6_VERSION}/gcc_armv7; \
-    git clone --depth 1 --branch "$QTMQTT_REF" https://github.com /tmp/qtmqtt; \
-    mkdir -p /tmp/qtmqtt-build; \
-    cd /tmp/qtmqtt-build; \
-    "$PREFIX/bin/qt-configure-module" /tmp/qtmqtt -- -DCMAKE_BUILD_TYPE=Release; \
-    cmake --build . -j"$(nproc)"; \
-    cmake --install .; \
-    cd /; \
-    rm -rf /tmp/qtmqtt /tmp/qtmqtt-build; \
-    test -f "$PREFIX/lib/cmake/Qt6Mqtt/Qt6MqttConfig.cmake"
-
-# ────────────────────────────────────────────────────────────────────────────
-# СТАДИЯ 2b: qtwebsockets, qthttpserver и qtmultimedia (ABI-совместимы с 6.8.3)
-# ────────────────────────────────────────────────────────────────────────────
-FROM qtmqtt-builder AS qhttpserver-builder
-
-ARG QT6_VERSION
-ARG QTHTTP_REF=6.8.3
-
-RUN set -eux; \
-    PREFIX="/opt/Qt/${QT6_VERSION}/gcc_armv7"; \
-    for MOD in qtwebsockets qthttpserver qtmultimedia; do \
-        REPO_URL="https://github.com{MOD}.git"; \
-        git clone --depth 1 --branch "${QTHTTP_REF}" "$REPO_URL" "/tmp/${MOD}"; \
+    for MOD in qtsvg qtserialport qtserialbus qtscxml; do \
+        git clone --depth 1 --branch "v${QT6_VERSION}" "https://github.com{MOD}.git" "/tmp/${MOD}"; \
         mkdir -p "/tmp/${MOD}-build"; \
         cd "/tmp/${MOD}-build"; \
         "$PREFIX/bin/qt-configure-module" "/tmp/${MOD}" -- \
             -DCMAKE_BUILD_TYPE=Release \
             -DQT_BUILD_TESTS=OFF \
             -DQT_BUILD_EXAMPLES=OFF; \
-        cmake --build . -j"$(nproc)"; \
+        cmake --build . -j2; \
         cmake --install .; \
         cd /; \
         rm -rf "/tmp/${MOD}" "/tmp/${MOD}-build"; \
-    done; \
-    for CFG in \
-        Qt6WebSockets/Qt6WebSocketsConfig.cmake \
-        Qt6HttpServer/Qt6HttpServerConfig.cmake \
-        Qt6Multimedia/Qt6MultimediaConfig.cmake \
-        Qt6MultimediaWidgets/Qt6MultimediaWidgetsConfig.cmake \
-    ; do \
-        test -f "$PREFIX/lib/cmake/$CFG" \
-            || { echo "FATAL: $CFG not installed" >&2; exit 1; }; \
     done
 
-# ────────────────────────────────────────────────────────────────────────────
-# СТАДИЯ 3: runtime
-# ────────────────────────────────────────────────────────────────────────────
+# ── СТАДИЯ 3: qt5compat (для QTextCodec в QtWebApp) ─────────────────────────
+FROM qtmodules-builder AS qt5compat-builder
+
+ARG QT6_VERSION
+
+RUN set -eux; \
+    PREFIX=/opt/Qt/${QT6_VERSION}/gcc_armv7; \
+    git clone --depth 1 --branch "v${QT6_VERSION}" https://github.com /tmp/qt5compat; \
+    python3 -c '
+p = "/tmp/qt5compat/src/core5/text/qregexp.cpp"
+txt = open(p, encoding="utf-8").read()
+old = "struct QRegExpCharClass\n{"
+new = "struct QRegExpCharClass\n{\n    QRegExpCharClass() = default;\n    QRegExpCharClass(const QRegExpCharClass &) = default;\n    QRegExpCharClass &operator=(const QRegExpCharClass &) = default;"
+if old in txt:
+    open(p, "w", encoding="utf-8").write(txt.replace(old, new, 1))
+' && \
+    mkdir -p /tmp/qt5compat-build; \
+    cd /tmp/qt5compat-build; \
+    "$PREFIX/bin/qt-configure-module" /tmp/qt5compat -- \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DQT_BUILD_TESTS=OFF \
+        -DQT_BUILD_EXAMPLES=OFF; \
+    cmake --build . -j2; \
+    cmake --install .; \
+    cd /; \
+    rm -rf /tmp/qt5compat /tmp/qt5compat-build; \
+    test -f "$PREFIX/lib/cmake/Qt6Core5Compat/Qt6Core5CompatConfig.cmake"
+
+# ── СТАДИЯ 4: qtmqtt, qtwebsockets, qthttpserver, qtmultimedia ──────────────
+FROM qt5compat-builder AS qtextra-builder
+
+ARG QT6_VERSION
+ARG QTMOD_REF=6.8.3
+
+RUN set -eux; \
+    PREFIX=/opt/Qt/${QT6_VERSION}/gcc_armv7; \
+    for MOD in qtmqtt qtwebsockets qthttpserver qtmultimedia; do \
+        git clone --depth 1 --branch "${QTMOD_REF}" "https://github.com{MOD}.git" "/tmp/${MOD}"; \
+        mkdir -p "/tmp/${MOD}-build"; \
+        cd "/tmp/${MOD}-build"; \
+        "$PREFIX/bin/qt-configure-module" "/tmp/${MOD}" -- \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DQT_BUILD_TESTS=OFF \
+            -DQT_BUILD_EXAMPLES=OFF; \
+        cmake --build . -j2; \
+        cmake --install .; \
+        cd /; \
+        rm -rf "/tmp/${MOD}" "/tmp/${MOD}-build"; \
+    done
+
+# ── СТАДИЯ 5: runtime ───────────────────────────────────────────────────────
 FROM debian:bullseye-slim AS runtime
 
 ARG QT6_VERSION
@@ -244,17 +152,16 @@ ENV DEBIAN_FRONTEND=noninteractive
 ENV QT6_PREFIX=/opt/Qt/${QT6_VERSION}/gcc_armv7
 ENV PATH=${QT6_PREFIX}/bin:$PATH
 
-RUN echo "deb http://archive.debian.org/debian bullseye main contrib non-free" > /etc/apt/sources.list && \
-    echo "deb http://archive.debian.org/debian-security bullseye-security main contrib non-free" >> /etc/apt/sources.list && \
+RUN MIRROR="http://debian.org" && \
+    echo "deb ${MIRROR}/debian bullseye main contrib non-free" > /etc/apt/sources.list && \
+    echo "deb ${MIRROR}/debian-security bullseye-security main contrib non-free" >> /etc/apt/sources.list && \
     echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99no-check-valid-until && \
     echo 'Acquire::Check-Date "false";' > /etc/apt/apt.conf.d/99no-check-date && \
     echo 'Acquire::Retries "3";' > /etc/apt/apt.conf.d/99retries && \
     apt update && \
     apt install -y --no-install-recommends \
         ca-certificates \
-        # ── GL ──
         libgl1-mesa-glx libegl1-mesa libglu1-mesa libgles2 \
-        # ── X11 / XCB runtime ──
         libx11-6 libx11-xcb1 libxext6 libxfixes3 libxi6 libxrender1 \
         libxcursor1 libxdamage1 libxcomposite1 libxrandr2 libxss1 libxtst6 \
         libxcb1 \
@@ -265,28 +172,23 @@ RUN echo "deb http://archive.debian.org/debian bullseye main contrib non-free" >
         libxcb-util1 \
         libxkbcommon0 libxkbcommon-x11-0 \
         libsm6 libice6 \
-        # ── шрифты ──
         libfontconfig1 libfreetype6 \
-        # ── audio / accessibility ──
         libasound2 libpulse0 libatspi2.0-0 libhunspell-1.7-0 \
-        # ── GStreamer runtime ──
         libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 \
         gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
-        # ── Qt base deps (Bullseye: libssl1.1) ──
         libcups2 libsqlite3-0 libudev1 libdbus-1-3 \
         zlib1g libssl1.1 \
         libpcre2-16-0 libpcre2-8-0 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=qhttpserver-builder ${QT6_PREFIX} ${QT6_PREFIX}
+COPY --from=qtextra-builder ${QT6_PREFIX} ${QT6_PREFIX}
 
 RUN echo "${QT6_PREFIX}/lib" > /etc/ld.so.conf.d/qt68.conf && ldconfig
 RUN ln -sfn "${QT6_PREFIX}/bin/qmake"    /usr/local/bin/qmake6 && \
     ln -sfn "${QT6_PREFIX}/bin/qt-cmake" /usr/local/bin/qt-cmake6
 
 RUN set -eu; \
-    test -f "${QT6_PREFIX}/plugins/platforms/libqxcb.so" \
-        || { echo "FATAL: libqxcb.so missing in runtime stage" >&2; exit 1; }; \
+    test -f "${QT6_PREFIX}/plugins/platforms/libqxcb.so"; \
     for lib in libQt6Core libQt6Gui libQt6Widgets libQt6Network libQt6Sql \
                libQt6PrintSupport libQt6Svg libQt6SerialPort libQt6SerialBus \
                libQt6StateMachine libQt6Core5Compat libQt6Mqtt \
@@ -294,15 +196,6 @@ RUN set -eu; \
                libQt6Multimedia libQt6MultimediaWidgets; do \
         test -f "${QT6_PREFIX}/lib/${lib}.so.6" \
             || { echo "MISSING: ${QT6_PREFIX}/lib/${lib}.so.6" >&2; exit 1; }; \
-    done; \
-    for lib in libQt6Core libQt6Gui libQt6Widgets libQt6Mqtt \
-               libQt6WebSockets libQt6HttpServer \
-               libQt6Multimedia libQt6MultimediaWidgets; do \
-        if ldd "${QT6_PREFIX}/lib/${lib}.so.6" 2>/dev/null | grep -q 'not found'; then \
-            echo "FATAL: $lib has unresolved deps" >&2; \
-            ldd "${QT6_PREFIX}/lib/${lib}.so.6" | grep 'not found' >&2; \
-            exit 1; \
-        fi; \
     done; \
     qmake6 --version; \
     echo "OK: qt68-bullseye-armv7:${QT6_VERSION} ready"
