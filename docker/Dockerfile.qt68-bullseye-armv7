@@ -7,9 +7,9 @@ FROM debian:bullseye-slim AS qtbase-builder
 ARG QT6_VERSION
 ENV DEBIAN_FRONTEND=noninteractive
 
-RUN MIRROR="http://debian.org" && \
-    echo "deb ${MIRROR}/debian bullseye main contrib non-free" > /etc/apt/sources.list && \
-    echo "deb ${MIRROR}/debian-security bullseye-security main contrib non-free" >> /etc/apt/sources.list && \
+RUN HOST_DEB="archive.debian.org" && \
+    echo "deb http://${HOST_DEB}/debian bullseye main contrib non-free" > /etc/apt/sources.list && \
+    echo "deb http://${HOST_DEB}/debian-security bullseye-security main contrib non-free" >> /etc/apt/sources.list && \
     echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99no-check-valid-until && \
     echo 'Acquire::Check-Date "false";' > /etc/apt/apt.conf.d/99no-check-date && \
     echo 'Acquire::Retries "3";' > /etc/apt/apt.conf.d/99retries && \
@@ -28,7 +28,7 @@ RUN MIRROR="http://debian.org" && \
         libxcb-render0-dev libxcb-render-util0-dev \
         libxcb-shape0-dev libxcb-xinerama0-dev \
         libxcb-randr0-dev libxcb-sync-dev libxcb-xfixes0-dev libxcb-xkb-dev \
-        libxcb-shm0-dev libxcb-xinput-dev libxcb-glx0-dev \
+        libxcb-shm0-dev libxcb-xinput0-dev libxcb-glx0-dev \
         libxcb-util0-dev \
         libxkbcommon-dev libxkbcommon-x11-dev \
         libsm-dev libice-dev \
@@ -43,10 +43,10 @@ RUN MIRROR="http://debian.org" && \
 
 RUN pip3 install --no-cache-dir "cmake>=3.25,<3.31" && cmake --version
 
-# Скачиваем и собираем ТОЛЬКО qtbase (вместо 4 ГБ монолитного архива)
 RUN set -eux; \
+    HOST_GH="github.com"; \
     PREFIX=/opt/Qt/${QT6_VERSION}/gcc_armv7; \
-    git clone --depth 1 --branch "v${QT6_VERSION}" https://github.com /tmp/qtbase; \
+    git clone --depth 1 --branch "v${QT6_VERSION}" "https://${HOST_GH}/qtbase.git" /tmp/qtbase; \
     mkdir -p /tmp/qtbase-build; \
     cd /tmp/qtbase-build; \
     /tmp/qtbase/configure \
@@ -78,9 +78,10 @@ FROM qtbase-builder AS qtmodules-builder
 ARG QT6_VERSION
 
 RUN set -eux; \
+    HOST_GH="github.com"; \
     PREFIX=/opt/Qt/${QT6_VERSION}/gcc_armv7; \
     for MOD in qtsvg qtserialport qtserialbus qtscxml; do \
-        git clone --depth 1 --branch "v${QT6_VERSION}" "https://github.com{MOD}.git" "/tmp/${MOD}"; \
+        git clone --depth 1 --branch "v${QT6_VERSION}" "https://${HOST_GH}/${MOD}.git" "/tmp/${MOD}"; \
         mkdir -p "/tmp/${MOD}-build"; \
         cd "/tmp/${MOD}-build"; \
         "$PREFIX/bin/qt-configure-module" "/tmp/${MOD}" -- \
@@ -99,8 +100,9 @@ FROM qtmodules-builder AS qt5compat-builder
 ARG QT6_VERSION
 
 RUN set -eux; \
+    HOST_GH="github.com"; \
     PREFIX=/opt/Qt/${QT6_VERSION}/gcc_armv7; \
-    git clone --depth 1 --branch "v${QT6_VERSION}" https://github.com /tmp/qt5compat; \
+    git clone --depth 1 --branch "v${QT6_VERSION}" "https://${HOST_GH}/qt5compat.git" /tmp/qt5compat; \
     python3 -c 'p="/tmp/qt5compat/src/core5/text/qregexp.cpp"; txt=open(p,encoding="utf-8").read(); old="struct QRegExpCharClass\n{"; new="struct QRegExpCharClass\n{\n    QRegExpCharClass()=default;\n    QRegExpCharClass(const QRegExpCharClass&)=default;\n    QRegExpCharClass& operator=(const QRegExpCharClass&)=default;"; open(p,"w",encoding="utf-8").write(txt.replace(old,new,1))'; \
     mkdir -p /tmp/qt5compat-build; \
     cd /tmp/qt5compat-build; \
@@ -121,9 +123,10 @@ ARG QT6_VERSION
 ARG QTMOD_REF=6.8.3
 
 RUN set -eux; \
+    HOST_GH="github.com"; \
     PREFIX=/opt/Qt/${QT6_VERSION}/gcc_armv7; \
     for MOD in qtmqtt qtwebsockets qthttpserver qtmultimedia; do \
-        git clone --depth 1 --branch "${QTMOD_REF}" "https://github.com{MOD}.git" "/tmp/${MOD}"; \
+        git clone --depth 1 --branch "${QTMOD_REF}" "https://${HOST_GH}/${MOD}.git" "/tmp/${MOD}"; \
         mkdir -p "/tmp/${MOD}-build"; \
         cd "/tmp/${MOD}-build"; \
         "$PREFIX/bin/qt-configure-module" "/tmp/${MOD}" -- \
@@ -145,9 +148,9 @@ ENV DEBIAN_FRONTEND=noninteractive
 ENV QT6_PREFIX=/opt/Qt/${QT6_VERSION}/gcc_armv7
 ENV PATH=${QT6_PREFIX}/bin:$PATH
 
-RUN MIRROR="http://debian.org" && \
-    echo "deb ${MIRROR}/debian bullseye main contrib non-free" > /etc/apt/sources.list && \
-    echo "deb ${MIRROR}/debian-security bullseye-security main contrib non-free" >> /etc/apt/sources.list && \
+RUN HOST_DEB="archive.debian.org" && \
+    echo "deb http://${HOST_DEB}/debian bullseye main contrib non-free" > /etc/apt/sources.list && \
+    echo "deb http://${HOST_DEB}/debian-security bullseye-security main contrib non-free" >> /etc/apt/sources.list && \
     echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99no-check-valid-until && \
     echo 'Acquire::Check-Date "false";' > /etc/apt/apt.conf.d/99no-check-date && \
     echo 'Acquire::Retries "3";' > /etc/apt/apt.conf.d/99retries && \
