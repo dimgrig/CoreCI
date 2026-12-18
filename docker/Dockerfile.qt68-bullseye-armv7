@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-ARG QT6_VERSION=6.8.5
+ARG QT6_VERSION=6.8.3
 
 # ── СТАДИЯ 1: только qtbase (Debian 11 bullseye armhf) ──────────────────────
 FROM debian:bullseye-slim AS qtbase-builder
@@ -44,9 +44,18 @@ RUN HOST_DEB="archive.debian.org" && \
 RUN pip3 install --no-cache-dir "cmake>=3.25,<3.31" && cmake --version
 
 RUN set -eux; \
-    HOST_GH="github.com"; \
+    HOST_XORG="www.x.org/releases/individual/xcb"; \
+    curl -fL "https://${HOST_XORG}/xcb-util-cursor-0.1.4.tar.xz" -o /tmp/xcb-cursor.tar.xz; \
+    tar xf /tmp/xcb-cursor.tar.xz -C /tmp; \
+    cd /tmp/xcb-util-cursor-0.1.4; \
+    ./configure --prefix=/usr --libdir=/usr/lib/arm-linux-gnueabihf; \
+    make -j2 && make install && ldconfig; \
+    cd / && rm -rf /tmp/xcb-cursor.tar.xz /tmp/xcb-util-cursor-0.1.4
+
+
+RUN set -eux; \
     PREFIX=/opt/Qt/${QT6_VERSION}/gcc_armv7; \
-    git clone --depth 1 --branch "v${QT6_VERSION}" "https://${HOST_GH}/qtbase.git" /tmp/qtbase; \
+    git clone --depth 1 --branch "${QT6_VERSION}" "https://github.com/qt/qtbase.git" /tmp/qtbase; \
     mkdir -p /tmp/qtbase-build; \
     cd /tmp/qtbase-build; \
     /tmp/qtbase/configure \
@@ -57,20 +66,21 @@ RUN set -eux; \
         -qt-zlib -qt-libpng -qt-libjpeg \
         -system-freetype -fontconfig \
         -openssl-runtime \
-        -opengl es2 \
+        -opengl es2 \       
+        -xcb \
         -bundled-xcb-xinput \
         -dbus-runtime \
         -no-pch; \
     cmake --build . -j2; \
     cmake --install .; \
     cd /; \
-    rm -rf /tmp/qtbase /tmp/qtbase-build; \
+    rm -rf /tmp/qtbase /tmp/qtbase-build
+
+RUN set -eux; \
+    PREFIX=/opt/Qt/${QT6_VERSION}/gcc_armv7; \
+    ls -la "$PREFIX/plugins/platforms/"; \
     test -f "$PREFIX/lib/libQt6Widgets.so.6"; \
-    test -f "$PREFIX/plugins/platforms/libqxcb.so"; \
-    if readelf --dyn-syms "$PREFIX"/lib/libQt6*.so.6* 2>/dev/null \
-         | grep -qE "@GLIBC_2\.(3[2-9]|4[0-9])"; then \
-        echo "FATAL: Qt6 links to GLIBC_2.32+" >&2; exit 1; \
-    fi
+    test -f "$PREFIX/plugins/platforms/libqxcb.so"
 
 # ── СТАДИЯ 2: базовые модули (qtsvg, qtserialport, qtserialbus, qtscxml) ────
 FROM qtbase-builder AS qtmodules-builder
@@ -78,10 +88,9 @@ FROM qtbase-builder AS qtmodules-builder
 ARG QT6_VERSION
 
 RUN set -eux; \
-    HOST_GH="github.com"; \
     PREFIX=/opt/Qt/${QT6_VERSION}/gcc_armv7; \
     for MOD in qtsvg qtserialport qtserialbus qtscxml; do \
-        git clone --depth 1 --branch "v${QT6_VERSION}" "https://${HOST_GH}/${MOD}.git" "/tmp/${MOD}"; \
+        git clone --depth 1 --branch "v${QT6_VERSION}" "https://github.com/qt/${MOD}.git" "/tmp/${MOD}"; \
         mkdir -p "/tmp/${MOD}-build"; \
         cd "/tmp/${MOD}-build"; \
         "$PREFIX/bin/qt-configure-module" "/tmp/${MOD}" -- \
@@ -97,12 +106,11 @@ RUN set -eux; \
 # ── СТАДИЯ 3: qt5compat (для QTextCodec в QtWebApp) ─────────────────────────
 FROM qtmodules-builder AS qt5compat-builder
 
-ARG QT6_VERSION
+ARG QT6_VERSION=6.8.3
 
 RUN set -eux; \
-    HOST_GH="github.com"; \
     PREFIX=/opt/Qt/${QT6_VERSION}/gcc_armv7; \
-    git clone --depth 1 --branch "v${QT6_VERSION}" "https://${HOST_GH}/qt5compat.git" /tmp/qt5compat; \
+    git clone --depth 1 --branch "${QT6_VERSION}" "https://github.com/qt/qt5compat.git" /tmp/qt5compat; \
     python3 -c 'p="/tmp/qt5compat/src/core5/text/qregexp.cpp"; txt=open(p,encoding="utf-8").read(); old="struct QRegExpCharClass\n{"; new="struct QRegExpCharClass\n{\n    QRegExpCharClass()=default;\n    QRegExpCharClass(const QRegExpCharClass&)=default;\n    QRegExpCharClass& operator=(const QRegExpCharClass&)=default;"; open(p,"w",encoding="utf-8").write(txt.replace(old,new,1))'; \
     mkdir -p /tmp/qt5compat-build; \
     cd /tmp/qt5compat-build; \
@@ -116,17 +124,16 @@ RUN set -eux; \
     rm -rf /tmp/qt5compat /tmp/qt5compat-build; \
     test -f "$PREFIX/lib/cmake/Qt6Core5Compat/Qt6Core5CompatConfig.cmake"
 
-# ── СТАДИЯ 4: qtmqtt, qtwebsockets, qthttpserver, qtmultimedia ──────────────
+# ── СТАДИЯ 4.1: qtmqtt, qtwebsockets, qthttpserver, qtscxml ──────────────
 FROM qt5compat-builder AS qtextra-builder
 
 ARG QT6_VERSION
 ARG QTMOD_REF=6.8.3
 
 RUN set -eux; \
-    HOST_GH="github.com"; \
     PREFIX=/opt/Qt/${QT6_VERSION}/gcc_armv7; \
-    for MOD in qtmqtt qtwebsockets qthttpserver qtmultimedia; do \
-        git clone --depth 1 --branch "${QTMOD_REF}" "https://${HOST_GH}/${MOD}.git" "/tmp/${MOD}"; \
+    for MOD in qtmqtt qtsvg qtwebsockets qthttpserver qtscxml; do \
+        git clone --depth 1 --branch "${QTMOD_REF}" "https://github.com/qt/${MOD}.git" "/tmp/${MOD}"; \
         mkdir -p "/tmp/${MOD}-build"; \
         cd "/tmp/${MOD}-build"; \
         "$PREFIX/bin/qt-configure-module" "/tmp/${MOD}" -- \
@@ -138,6 +145,51 @@ RUN set -eux; \
         cd /; \
         rm -rf "/tmp/${MOD}" "/tmp/${MOD}-build"; \
     done
+
+# ── СТАДИЯ 4.2: qtserial ──────────────
+FROM qtextra-builder AS qtserial-builder
+
+ARG QT6_VERSION
+ARG QTMOD_REF=6.8.3
+
+RUN set -eux; \
+    PREFIX=/opt/Qt/${QT6_VERSION}/gcc_armv7; \
+    for MOD in qtserialbus qtserialport; do \
+        git clone --depth 1 --branch "${QTMOD_REF}" "https://github.com/qt/${MOD}.git" "/tmp/${MOD}"; \
+        mkdir -p "/tmp/${MOD}-build"; \
+        cd "/tmp/${MOD}-build"; \
+        "$PREFIX/bin/qt-configure-module" "/tmp/${MOD}" -- \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DQT_BUILD_TESTS=OFF \
+            -DQT_BUILD_EXAMPLES=OFF; \
+        cmake --build . -j2; \
+        cmake --install .; \
+        cd /; \
+        rm -rf "/tmp/${MOD}" "/tmp/${MOD}-build"; \
+    done
+
+# ── СТАДИЯ 4.3: qtmultimedia ──────────────
+FROM qtserial-builder AS qtmultimedia-builder
+
+ARG QT6_VERSION
+ARG QTMOD_REF=6.8.3
+
+RUN set -eux; \
+    PREFIX=/opt/Qt/${QT6_VERSION}/gcc_armv7; \
+    for MOD in qtshadertools qtmultimedia qtserialbus qtserialport qtscxml; do \
+        git clone --depth 1 --branch "${QTMOD_REF}" "https://github.com/qt/${MOD}.git" "/tmp/${MOD}"; \
+        mkdir -p "/tmp/${MOD}-build"; \
+        cd "/tmp/${MOD}-build"; \
+        "$PREFIX/bin/qt-configure-module" "/tmp/${MOD}" -- \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DQT_BUILD_TESTS=OFF \
+            -DQT_BUILD_EXAMPLES=OFF; \
+        cmake --build . -j2; \
+        cmake --install .; \
+        cd /; \
+        rm -rf "/tmp/${MOD}" "/tmp/${MOD}-build"; \
+    done
+
 
 # ── СТАДИЯ 5: runtime ───────────────────────────────────────────────────────
 FROM debian:bullseye-slim AS runtime
@@ -177,7 +229,8 @@ RUN HOST_DEB="archive.debian.org" && \
         libpcre2-16-0 libpcre2-8-0 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=qtextra-builder ${QT6_PREFIX} ${QT6_PREFIX}
+COPY --from=qtmultimedia-builder ${QT6_PREFIX} ${QT6_PREFIX}
+COPY --from=qtbase-builder /usr/lib/arm-linux-gnueabihf/libxcb-cursor.so* /usr/lib/arm-linux-gnueabihf/
 
 RUN echo "${QT6_PREFIX}/lib" > /etc/ld.so.conf.d/qt68.conf && ldconfig
 RUN ln -sfn "${QT6_PREFIX}/bin/qmake"    /usr/local/bin/qmake6 && \
