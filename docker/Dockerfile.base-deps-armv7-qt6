@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-ARG QT6_VERSION=6.8.5
+ARG QT6_VERSION=6.8.3
 ARG QT68_IMAGE=ghcr.io/dimgrig/qt68-bullseye-armv7:${QT6_VERSION}
 
 FROM ${QT68_IMAGE}
@@ -43,7 +43,7 @@ RUN git clone --branch v1.5 https://github.com /tmp/cqtdeployer && \
 # ────────────────────────────────────────────────────────────────────────────
 FROM ${QT68_IMAGE}
 
-ARG QT6_VERSION=6.8.5
+ARG QT6_VERSION=6.8.3
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV LANG=C.UTF-8 \
